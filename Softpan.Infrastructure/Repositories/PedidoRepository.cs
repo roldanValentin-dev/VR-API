@@ -25,6 +25,9 @@ namespace Softpan.Infrastructure.Repositories
 
         public async Task<Pedido?> GetByIdWithDetallesAsync(int id)
         {
+            //traducir a consulta sql
+            //select * from Pedidos p inner join ClienteOnline c on p.ClienteOnlineId = c.Id where p.id = id
+            // que trae? 
             return await _context.Pedidos
                 .Include(p => p.ClienteOnline)
                 .Include(p => p.Detalles)

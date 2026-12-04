@@ -47,7 +47,22 @@ public class Pedido
         Total = Detalles.Sum(d => d.Subtotal);
     }
 
-    public bool PuedeCancelarse() => Estado == EstadoPedidoEnum.Pendiente;
+    private static readonly Dictionary<EstadoPedidoEnum, EstadoPedidoEnum[]> TransicionesValidas = new()
+    {
+        [EstadoPedidoEnum.Pendiente] = [EstadoPedidoEnum.Confirmado, EstadoPedidoEnum.Cancelado],
+        [EstadoPedidoEnum.Confirmado] = [EstadoPedidoEnum.EnPreparacion, EstadoPedidoEnum.Cancelado],
+        [EstadoPedidoEnum.EnPreparacion] = [EstadoPedidoEnum.Listo, EstadoPedidoEnum.Cancelado],
+        [EstadoPedidoEnum.Listo] = [EstadoPedidoEnum.Entregado, EstadoPedidoEnum.Cancelado],
+        [EstadoPedidoEnum.Entregado] = [],
+        [EstadoPedidoEnum.Cancelado] = [],
+    };
 
-    public bool EsPagoConfirmado () => EstadoPago == EstadoPagoEnum.Pagado;
+    public bool PuedeTransicionarA(EstadoPedidoEnum nuevoEstado)
+        => TransicionesValidas.TryGetValue(Estado, out var permitidos)
+           && permitidos.Contains(nuevoEstado);
+
+
+    public bool PuedeCancelarse() => PuedeTransicionarA(EstadoPedidoEnum.Cancelado);
+
+    public bool EsPagoConfirmado() => EstadoPago == EstadoPagoEnum.Pagado;
 }

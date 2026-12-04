@@ -130,15 +130,8 @@ public class PedidoService(
         if (!pedido.PuedeCancelarse())
             throw new BadRequestException($"No se puede cancelar un pedido en estado {pedido.Estado}");
 
-        // Si el stock ya fue descontado, restaurarlo
-        // Usa detalle.Producto (ya trackeado por Include) para evitar conflictos de tracking
         if (pedido.StockDescontado)
-        {
-            foreach (var detalle in pedido.Detalles)
-            {
-                detalle.Producto?.RestaurarStock(detalle.Cantidad);
-            }
-        }
+            RestaurarStockDelPedido(pedido);
 
         pedido.Estado = EstadoPedidoEnum.Cancelado;
         pedido.FechaCancelacion = DateTime.UtcNow;
@@ -179,35 +172,23 @@ public class PedidoService(
         if (!Enum.IsDefined(typeof(EstadoPedidoEnum), dto.EstadoId))
             throw new BadRequestException("Estado de pedido inválido");
 
-        var estadoAnterior = pedido.Estado;
         var estadoNuevo = (EstadoPedidoEnum)dto.EstadoId;
 
-        if (estadoAnterior == EstadoPedidoEnum.Carrito || estadoNuevo == EstadoPedidoEnum.Carrito)
+        if (estadoNuevo == EstadoPedidoEnum.Carrito)
             throw new BadRequestException("No se puede cambiar el estado de un carrito mediante esta operación");
 
-        if (estadoNuevo == EstadoPedidoEnum.Confirmado && pedido.EstadoPago != EstadoPagoEnum.Pagado)
-            throw new BadRequestException("No se puede confirmar un pedido sin pago confirmado");
+        if (!pedido.PuedeTransicionarA(estadoNuevo))
+            throw new BadRequestException($"Transición no permitida: {pedido.Estado} → {estadoNuevo}");
 
-        // Si se confirma el pedido, descontar stock
-        // Usa detalle.Producto (ya trackeado por Include) para evitar conflictos de tracking
-        if (estadoAnterior == EstadoPedidoEnum.Pendiente && estadoNuevo == EstadoPedidoEnum.Confirmado)
+        if (estadoNuevo == EstadoPedidoEnum.Confirmado && !pedido.StockDescontado)
         {
-            foreach (var detalle in pedido.Detalles)
-            {
-                detalle.Producto?.DescontarStock(detalle.Cantidad);
-            }
-            pedido.StockDescontado = true;
+            if (pedido.EstadoPago != EstadoPagoEnum.Pagado)
+                throw new BadRequestException("No se puede confirmar un pedido sin pago confirmado");
+            DescontarStockDelPedido(pedido);
         }
 
-        // Si se cancela desde admin, restaurar stock si fue descontado
         if (estadoNuevo == EstadoPedidoEnum.Cancelado && pedido.StockDescontado)
-        {
-            foreach (var detalle in pedido.Detalles)
-            {
-                detalle.Producto?.RestaurarStock(detalle.Cantidad);
-            }
-            pedido.FechaCancelacion = DateTime.UtcNow;
-        }
+            RestaurarStockDelPedido(pedido);
 
         pedido.Estado = estadoNuevo;
 
@@ -455,6 +436,43 @@ public class PedidoService(
         return dto;
     }
 
+
+
+    //Metodos
+    private static void DescontarStockDelPedido(Pedido pedido)
+    {
+        foreach (var detalle in pedido.Detalles)
+        {
+            if (detalle.Producto == null)
+                throw new InvalidOperationException($"Producto {detalle.ProductoId} no cargado");
+            if (!detalle.Producto.TieneStock(detalle.Cantidad))
+                throw new BadRequestException(
+                    $"Stock insuficiente para {detalle.Producto.Nombre}. " +
+                    $"Disponible: {detalle.Producto.Stock}, Solicitado: {detalle.Cantidad}");
+        }
+
+        foreach (var detalle in pedido.Detalles)
+            detalle.Producto!.DescontarStock(detalle.Cantidad);
+
+        pedido.StockDescontado = true;
+    }
+
+    private static void RestaurarStockDelPedido(Pedido pedido)
+    {
+        foreach (var detalle in pedido.Detalles)
+        {
+            if (detalle.Producto == null)
+                throw new InvalidOperationException($"Producto {detalle.ProductoId} no cargado");
+            detalle.Producto.RestaurarStock(detalle.Cantidad);
+        }
+        pedido.FechaCancelacion = DateTime.UtcNow;
+        pedido.StockDescontado = false;
+    }
+
+
+
+
+
     // ========== MAPPERS ==========
     private static PedidoDto MapToDto(Pedido pedido)
     {
@@ -506,7 +524,7 @@ public class PedidoService(
             Estado = pedido.Estado.ToString(),
             Total = pedido.Total,
             CantidadProductos = pedido.Detalles?.Sum(d => d.Cantidad) ?? 0,
-            TipoPago = pedido.TipoPago?.ToString(),  
+            TipoPago = pedido.TipoPago?.ToString(),
             EstadoPago = pedido.EstadoPago.ToString(),
             MontoConDescuento = pedido.MontoConDescuento,
             ClienteEmail = pedido.ClienteOnline?.Email ?? string.Empty,
