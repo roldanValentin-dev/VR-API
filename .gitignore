@@ -52,10 +52,12 @@ bld/
 #**/Migrations/*_*.cs
 #!**/Migrations/ApplicationDbContextModelSnapshot.cs
 
+
 # Secretos de desarrollo (nunca al repo)
 appsettings.Development.json
 appsettings.*.json
 !appsettings.json
+**/Properties/launchSettings.json
 
 
 # SQL Server files
