@@ -1,3 +1,4 @@
+using System.Globalization;
 using Mapster;
 using Softpan.Application.DTOs;
 using Softpan.Application.Exceptions;
@@ -77,7 +78,14 @@ public class PedidoService(
             if (dto.TipoPago == TipoPagoEnum.Efectivo || dto.TipoPago == TipoPagoEnum.Transferencia)
             {
                 var config = await configuracionRepository.GetByClaveAsync("DescuentoEfectivoTransferencia");
-                var porcentaje = config != null ? decimal.Parse(config.Valor) : 10m;
+                var porcentaje = 10m;
+                if (config != null && decimal.TryParse(config.Valor,
+                    NumberStyles.Number,
+                    CultureInfo.InvariantCulture,
+                    out var parsed))
+                {
+                    porcentaje = parsed;
+                }
                 pedido.MontoConDescuento = pedido.Total * (100 - porcentaje) / 100;
             }
         }
@@ -347,7 +355,15 @@ public class PedidoService(
             if (dto.TipoPago == TipoPagoEnum.Efectivo || dto.TipoPago == TipoPagoEnum.Transferencia)
             {
                 var config = await configuracionRepository.GetByClaveAsync("DescuentoEfectivoTransferencia");
-                var porcentaje = config != null ? decimal.Parse(config.Valor) : 10m;
+                var porcentaje = 10m;
+                if (config != null && decimal.TryParse(
+                        config.Valor,
+                        NumberStyles.Number,
+                        CultureInfo.InvariantCulture,
+                        out var parsed))
+                {
+                    porcentaje = parsed;
+                }
                 carrito.MontoConDescuento = carrito.Total * (100 - porcentaje) / 100;
             }
         }
