@@ -48,9 +48,9 @@ bld/
 *.snupkg
 
 # Entity Framework Core
-**/Migrations/*.Designer.cs
-**/Migrations/*_*.cs
-!**/Migrations/ApplicationDbContextModelSnapshot.cs
+#**/Migrations/*.Designer.cs
+#**/Migrations/*_*.cs
+#!**/Migrations/ApplicationDbContextModelSnapshot.cs
 
 # SQL Server files
 *.mdf
