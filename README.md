@@ -85,8 +85,6 @@ El sistema arrancó como POS para una pastelería con venta mayorista y creció 
 
 > Los nombres internos de los proyectos mantienen un prefijo histórico que será unificado en una próxima etapa. La estructura de capas es la que se muestra arriba.
 
-[Ver diagrama interactivo (Archify)](.archify/architecture-vr-api-20261211/vr-api-architecture.html)
-
 ## Stack Tecnológico
 
 | Capa | Tecnología |
