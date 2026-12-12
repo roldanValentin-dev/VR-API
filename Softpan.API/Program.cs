@@ -11,6 +11,7 @@ using Softpan.Domain.Entities;
 using Softpan.Infrastructure;
 using Softpan.Infrastructure.Data;
 using System.Text;
+using Org.BouncyCastle.Asn1.Cms;
 
 
 var logConfig = new LoggerConfiguration()
@@ -89,11 +90,15 @@ try
     // Identity
     builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
     {
-        options.Password.RequireDigit = false;
-        options.Password.RequireLowercase = false;
-        options.Password.RequireUppercase = false;
+        options.Password.RequireDigit = true;
+        options.Password.RequireLowercase = true;
+        options.Password.RequireUppercase = true;
         options.Password.RequireNonAlphanumeric = false;
-        options.Password.RequiredLength = 4;
+        options.Password.RequiredLength = 8;
+        options.Password.RequiredUniqueChars = 4;
+        options.Lockout.DefaultLockoutTimeSpan= TimeSpan.FromMinutes(15);
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.AllowedForNewUsers = true;
     })
     .AddEntityFrameworkStores<ApplicationDbContext>()
     .AddDefaultTokenProviders();
