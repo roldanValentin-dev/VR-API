@@ -1,5 +1,16 @@
 # VR-API — Sistema de Gestión y Ventas Online para Comercios
 
+<div align="center">
+
+![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-316192?style=for-the-badge&logo=postgresql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+![Clean Architecture](https://img.shields.io/badge/Clean-Architecture-green?style=for-the-badge)
+![EF Core 8](https://img.shields.io/badge/EF%20Core-8-512BD4?style=for-the-badge&logo=entityframework&logoColor=white)
+![JWT](https://img.shields.io/badge/JWT-000000?style=for-the-badge&logo=JSON%20web%20tokens&logoColor=white)
+
+</div>
+
 .NET 8 · PostgreSQL · Docker · Clean Architecture
 
 API backend en .NET 8 que permite a pequeños comercios tener su tienda online con catálogo, carrito, pedidos y pagos.
@@ -44,11 +55,37 @@ El sistema arrancó como POS para una pastelería con venta mayorista y creció 
 
 ## Arquitectura
 
-![Arquitectura Clean Architecture de VR-API](assets/architecture.svg)
+```text
+┌─────────────────────────────────────────┐
+│ API                                     │
+│ Controllers · Middlewares               │
+│ (Presentación)                          │
+└────────────────────┬────────────────────┘
+                     │
+┌────────────────────▼────────────────────┐
+│ Application                             │
+│ Services · DTOs · Validators            │
+│ (Casos de Uso)                          │
+└────────────────────┬────────────────────┘
+                     │
+┌────────────────────▼────────────────────┐
+│ Infrastructure                          │
+│ Repositories · DbContext · Migrations   │
+│ (Acceso a Datos)                        │
+└────────────────────┬────────────────────┘
+                     │
+┌────────────────────▼────────────────────┐
+│ Domain                                  │
+│ Entities · Enums · Business Logic       │
+│ (Lógica de Negocio)                     │
+└─────────────────────────────────────────┘
+```
 
-El diagrama muestra el flujo de una petición: **Cliente → API → Application → Domain → Infrastructure → PostgreSQL 16**. Las dependencias apuntan hacia adentro (Clean Architecture): API y Application dependen de Domain, e Infrastructure implementa los contratos de Domain sobre PostgreSQL.
+**Flujo de una petición:** `Cliente → API → Application → Domain → Infrastructure → PostgreSQL 16`
 
 > Los nombres internos de los proyectos mantienen un prefijo histórico que será unificado en una próxima etapa. La estructura de capas es la que se muestra arriba.
+
+[Ver diagrama interactivo (Archify)](.archify/architecture-vr-api-20261211/vr-api-architecture.html)
 
 ## Stack Tecnológico
 
