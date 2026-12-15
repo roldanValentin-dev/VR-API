@@ -36,8 +36,12 @@ public class RegisterDtoValidator : AbstractValidator<RegisterDto>
             .MaximumLength(50).WithMessage("El apellido no puede exceder 50 caracteres");
 
         RuleFor(x => x.Password)
-            .NotEmpty().WithMessage("La contraseña es requerida")
-            .MinimumLength(4).WithMessage("La contraseña debe tener al menos 4 caracteres");
+        .NotEmpty().WithMessage("La contraseña es requerida")
+        .MinimumLength(8).WithMessage("La contraseña debe tener al menos 8 caracteres")
+        .Matches("[A-Z]").WithMessage("La contraseña debe tener al menos una mayúscula")
+        .Matches("[a-z]").WithMessage("La contraseña debe tener al menos una minúscula")
+        .Matches("[0-9]").WithMessage("La contraseña debe tener al menos un número");
+
     }
 }
 
@@ -67,8 +71,11 @@ public class RegisterClienteOnlineDtoValidator : AbstractValidator<RegisterClien
             .MaximumLength(200).WithMessage("La dirección no puede exceder 200 caracteres");
 
         RuleFor(x => x.Password)
-            .NotEmpty().WithMessage("La contraseña es requerida")
-            .MinimumLength(4).WithMessage("La contraseña debe tener al menos 4 caracteres");
+        .NotEmpty().WithMessage("La contraseña es requerida")
+        .MinimumLength(8).WithMessage("La contraseña debe tener al menos 8 caracteres")
+        .Matches("[A-Z]").WithMessage("La contraseña debe tener al menos una mayúscula")
+        .Matches("[a-z]").WithMessage("La contraseña debe tener al menos una minúscula")
+        .Matches("[0-9]").WithMessage("La contraseña debe tener al menos un número");
     }
 }
 

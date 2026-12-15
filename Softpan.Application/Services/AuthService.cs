@@ -14,73 +14,98 @@ namespace Softpan.Application.Services;
 
 public class AuthService(
     UserManager<ApplicationUser> userManager,
+    SignInManager<ApplicationUser> signInManager,
     IConfiguration configuration,
     IClienteOnlineService clienteOnlineService,
     IEmailService emailService) : IAuthService
 {
-    private const int RefreshTokenExpiryDays = 30;
+    // Constantes: evitan magic strings repetidos
+    private const string RoleAdmin = "Admin";
+    private const string RoleVendedor = "Vendedor";
+    private const string RoleCliente = "Cliente";
 
+    private const int RefreshTokenExpiryDays = 30;
+    private const int JwtExpiryHours = 1;
+
+    // ── LOGIN ──────────────────────────────────────────────────────────
+    // P0-04: usa SignInManager (no UserManager.CheckPasswordAsync).
+    // SignInManager incrementa AccessFailedCount en cada fallo y aplica
+    // lockout automático al llegar a MaxFailedAccessAttempts (5 en Program.cs).
     public async Task<AuthResponseDto> LoginAsync(LoginDto login)
     {
         var user = await userManager.FindByEmailAsync(login.Email);
         if (user is null)
             throw new UnauthorizedException("Email o contraseña incorrectos");
 
-        var isValidPassword = await userManager.CheckPasswordAsync(user, login.Password);
-        if (!isValidPassword)
+        var result = await signInManager.CheckPasswordSignInAsync(user,login.Password,lockoutOnFailure: true);
+
+        if (result.IsLockedOut)
+            throw new UnauthorizedException(
+                "Cuenta bloqueada por múltiples intentos fallidos. Intentá de nuevo en 15 minutos.");
+
+        if (!result.Succeeded)
             throw new UnauthorizedException("Email o contraseña incorrectos");
 
         return await GenerateAuthResponseAsync(user);
     }
 
-    public async Task<AuthResponseDto> RegisterAsync(RegisterDto register)
-    {
-        var existingUser = await userManager.FindByEmailAsync(register.Email);
-        if (existingUser != null)
-            throw new BadRequestException("El usuario ya existe");
-
-        var user = new ApplicationUser
-        {
-            Email = register.Email,
-            UserName = register.Email,
-            FirstName = register.FirstName,
-            LastName = register.LastName
-        };
-
-        var result = await userManager.CreateAsync(user, register.Password);
-        if (!result.Succeeded)
-            throw new BadRequestException(string.Join(", ", result.Errors.Select(e => e.Description)));
-
-        await userManager.AddToRoleAsync(user, "Vendedor");
-
-        return await GenerateAuthResponseAsync(user);
-    }
+    // ── REGISTROS ──────────────────────────────────────────────────────
+    public Task<AuthResponseDto> RegisterAsync(RegisterDto register)
+        => RegisterUserAsync(
+            email: register.Email,
+            password: register.Password,
+            firstName: register.FirstName,
+            lastName: register.LastName,
+            role: RoleVendedor);
 
     public async Task<AuthResponseDto> RegisterClienteOnlineAsync(RegisterClienteOnlineDto register)
     {
-        var existingUser = await userManager.FindByEmailAsync(register.Email);
-        if (existingUser != null)
+        // Crea el usuario con rol Cliente y su perfil online asociado.
+        var response = await RegisterUserAsync(
+            email: register.Email,
+            password: register.Password,
+            firstName: register.Nombre,
+            lastName: register.Apellido,
+            role: RoleCliente);
+
+        // El perfil online se crea DESPUÉS del usuario (necesita su Id).
+        // Si falla acá, el usuario Identity queda huérfano (deuda conocida: P1-02).
+        var user = await userManager.FindByEmailAsync(register.Email);
+        await clienteOnlineService.CreateAsync(register, user!.Id);
+
+        return response;
+    }
+
+    // Helper privado: elimina la duplicación entre los dos Register
+    private async Task<AuthResponseDto> RegisterUserAsync(
+        string email,
+        string password,
+        string firstName,
+        string lastName,
+        string role)
+    {
+        if (await userManager.FindByEmailAsync(email) is not null)
             throw new BadRequestException("El usuario ya existe");
 
         var user = new ApplicationUser
         {
-            Email = register.Email,
-            UserName = register.Email,
-            FirstName = register.Nombre,
-            LastName = register.Apellido
+            Email = email,
+            UserName = email,
+            FirstName = firstName,
+            LastName = lastName
         };
 
-        var result = await userManager.CreateAsync(user, register.Password);
-        if (!result.Succeeded)
-            throw new BadRequestException(string.Join(", ", result.Errors.Select(e => e.Description)));
+        var createResult = await userManager.CreateAsync(user, password);
+        if (!createResult.Succeeded)
+            throw new BadRequestException(
+                string.Join(", ", createResult.Errors.Select(e => e.Description)));
 
-        await userManager.AddToRoleAsync(user, "Cliente");
-
-        await clienteOnlineService.CreateAsync(register, user.Id);
+        await userManager.AddToRoleAsync(user, role);
 
         return await GenerateAuthResponseAsync(user);
     }
 
+    // ── REFRESH / REVOKE ───────────────────────────────────────────────
     public async Task<AuthResponseDto> RefreshTokenAsync(RefreshTokenDto refreshTokenDto)
     {
         var principal = GetPrincipalFromExpiredToken(refreshTokenDto.Token);
@@ -90,7 +115,7 @@ public class AuthService(
             throw new UnauthorizedException("Token inválido");
 
         var user = await userManager.FindByEmailAsync(email);
-        if (user == null || user.RefreshToken != refreshTokenDto.RefreshToken)
+        if (user is null || user.RefreshToken != refreshTokenDto.RefreshToken)
             throw new UnauthorizedException("Token inválido");
 
         if (user.RefreshTokenExpiryTime <= DateTime.UtcNow)
@@ -102,7 +127,7 @@ public class AuthService(
     public async Task<bool> RevokeTokenAsync(string userId)
     {
         var user = await userManager.FindByIdAsync(userId);
-        if (user == null)
+        if (user is null)
             return false;
 
         user.RefreshToken = null;
@@ -112,21 +137,33 @@ public class AuthService(
         return true;
     }
 
+    // ── JWT ────────────────────────────────────────────────────────────
     public async Task<string> GenerateJwtTokenAsync(string email)
     {
         var user = await userManager.FindByEmailAsync(email);
-        if (user == null)
+        if (user is null)
             throw new NotFoundException("Usuario no encontrado");
 
+        var claims = await BuildClaimsAsync(user);
+        return BuildJwtToken(claims);
+    }
+
+    // Extraído de GenerateJwtTokenAsync para separar "armar claims" de "firmar token"
+    private async Task<List<Claim>> BuildClaimsAsync(ApplicationUser user)
+    {
         var roles = await userManager.GetRolesAsync(user);
-        var claims = new List<Claim>
-        {
+
+        return
+        [
             new(ClaimTypes.NameIdentifier, user.Id),
             new(ClaimTypes.Email, user.Email!),
             new(ClaimTypes.Name, $"{user.FirstName} {user.LastName}"),
             new(ClaimTypes.Role, roles.FirstOrDefault() ?? string.Empty)
-        };
+        ];
+    }
 
+    private string BuildJwtToken(IEnumerable<Claim> claims)
+    {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(configuration["Jwt:Key"]!));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
@@ -134,16 +171,17 @@ public class AuthService(
             issuer: configuration["Jwt:Issuer"],
             audience: configuration["Jwt:Audience"],
             claims: claims,
-            expires: DateTime.UtcNow.AddHours(1),
+            expires: DateTime.UtcNow.AddHours(JwtExpiryHours),
             signingCredentials: creds);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
+    // ── PASSWORD RESET ─────────────────────────────────────────────────
     public async Task ForgotPasswordAsync(ForgotPasswordDto dto)
     {
         var user = await userManager.FindByEmailAsync(dto.Email);
-        if (user == null) return;
+        if (user is null) return;  // No revelar si el email existe (enumeración)
 
         var token = await userManager.GeneratePasswordResetTokenAsync(user);
         var baseUrl = configuration["MercadoPago:BaseUrl"] ?? "http://localhost:5173";
@@ -163,13 +201,16 @@ public class AuthService(
     public async Task ResetPasswordAsync(ResetPasswordDto dto)
     {
         var user = await userManager.FindByEmailAsync(dto.Email);
-        if (user == null) throw new BadRequestException("Solicitud inválida");
+        if (user is null)
+            throw new BadRequestException("Solicitud inválida");
 
         var result = await userManager.ResetPasswordAsync(user, dto.Token, dto.NewPassword);
         if (!result.Succeeded)
-            throw new BadRequestException(string.Join(", ", result.Errors.Select(e => e.Description)));
+            throw new BadRequestException(
+                string.Join(", ", result.Errors.Select(e => e.Description)));
     }
 
+    // ── HELPERS PRIVADOS ───────────────────────────────────────────────
     private async Task<AuthResponseDto> GenerateAuthResponseAsync(ApplicationUser user)
     {
         var token = await GenerateJwtTokenAsync(user.Email!);
@@ -188,7 +229,7 @@ public class AuthService(
             FirstName = user.FirstName,
             LastName = user.LastName,
             Roles = roles,
-            ExpiresAt = DateTime.UtcNow.AddHours(1)
+            ExpiresAt = DateTime.UtcNow.AddHours(JwtExpiryHours)
         };
     }
 
@@ -200,28 +241,32 @@ public class AuthService(
         return Convert.ToBase64String(randomNumber);
     }
 
+    // Valida el token SIN chequear expiración (para refresh).
+    // El bloque TokenValidationParameters se extrae para leer mejor.
     private ClaimsPrincipal GetPrincipalFromExpiredToken(string token)
     {
-        var tokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateLifetime = false, // No validar expiración
-            ValidateIssuerSigningKey = true,
-            ValidIssuer = configuration["Jwt:Issuer"],
-            ValidAudience = configuration["Jwt:Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(configuration["Jwt:Key"]!))
-        };
+        var parameters = BuildTokenValidationParameters(validateLifetime: false);
+        var handler = new JwtSecurityTokenHandler();
+        var principal = handler.ValidateToken(token, parameters, out var securityToken);
 
-        var tokenHandler = new JwtSecurityTokenHandler();
-        var principal = tokenHandler.ValidateToken(token, tokenValidationParameters, out var securityToken);
-
-        if (securityToken is not JwtSecurityToken jwtSecurityToken ||
-            !jwtSecurityToken.Header.Alg.Equals(SecurityAlgorithms.HmacSha256, StringComparison.InvariantCultureIgnoreCase))
+        if (securityToken is not JwtSecurityToken jwt ||
+            !jwt.Header.Alg.Equals(SecurityAlgorithms.HmacSha256, StringComparison.InvariantCultureIgnoreCase))
         {
             throw new UnauthorizedException("Token inválido");
         }
 
         return principal;
     }
+
+    private TokenValidationParameters BuildTokenValidationParameters(bool validateLifetime) => new()
+    {
+        ValidateIssuer = true,
+        ValidateAudience = true,
+        ValidateLifetime = validateLifetime,
+        ValidateIssuerSigningKey = true,
+        ValidIssuer = configuration["Jwt:Issuer"],
+        ValidAudience = configuration["Jwt:Audience"],
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(configuration["Jwt:Key"]!))
+    };
 }
+
