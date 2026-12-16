@@ -59,12 +59,12 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             entity.Property(p => p.StockMinimo).HasDefaultValue(5);
             entity.Property(p => p.Activo).HasDefaultValue(true);
             entity.Property(p => p.PrecioBase).HasColumnType("decimal(18,2)");
-            
+
             // Índices para performance
             entity.HasIndex(p => p.Categoria);
             entity.HasIndex(p => p.Activo);
             entity.HasIndex(p => p.Nombre);
-            
+
             entity.HasMany(p => p.DetallesVenta).WithOne(dv => dv.Producto).HasForeignKey(dv => dv.ProductoId).OnDelete(DeleteBehavior.Restrict);
             entity.HasMany(p => p.PreciosPersonalizados).WithOne(v => v.Producto).HasForeignKey(v => v.ProductoId).OnDelete(DeleteBehavior.Cascade);
             entity.HasMany(p => p.Imagenes).WithOne(i => i.Producto).HasForeignKey(i => i.ProductoId).OnDelete(DeleteBehavior.Cascade);
@@ -116,21 +116,40 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
             entity.HasIndex(pv => new { pv.PagoId, pv.VentaId });
         });
-        modelBuilder.Entity<ClienteOnline>(entity =>
-        {
-            entity.HasKey(c => c.Id);
-            entity.Property(c => c.Nombre).IsRequired().HasMaxLength(100);
-            entity.Property(c => c.Email).IsRequired().HasMaxLength(100);
-            entity.Property(c => c.Telefono).HasMaxLength(25);
-            entity.Property(c => c.Direccion).HasMaxLength(200);
-            entity.Property(c => c.UsuarioIdentityId).IsRequired().HasMaxLength(450);
-            //indices
-            entity.HasIndex(c => c.Email).IsUnique();
-            entity.HasIndex(c => c.UsuarioIdentityId).IsUnique();
 
-            //relacionn con application User
-            entity.HasOne(c => c.Usuario).WithMany().HasForeignKey(c => c.UsuarioIdentityId).OnDelete(DeleteBehavior.Restrict);
-        });
+        modelBuilder.Entity<ClienteOnline>(entity =>
+            {
+                entity.HasKey(c => c.Id);
+                entity.Property(c => c.Nombre).IsRequired().HasMaxLength(100);
+                entity.Property(c => c.Apellido).IsRequired().HasMaxLength(100);
+
+                // Email opcional (cliente de WhatsApp no tiene)
+                entity.Property(c => c.Email).HasMaxLength(100);
+
+                // Teléfono required + único (identificador del cliente)
+                entity.Property(c => c.Telefono).IsRequired().HasMaxLength(25);
+                entity.HasIndex(c => c.Telefono).IsUnique();
+
+                // Dirección required
+                entity.Property(c => c.Direccion).IsRequired().HasMaxLength(200);
+
+                // UsuarioIdentityId opcional (cliente de WhatsApp no tiene cuenta)
+                entity.Property(c => c.UsuarioIdentityId).HasMaxLength(450);
+
+                // Postgres permite múltiples NULL en un índice único.
+                // Los clientes de WhatsApp con Email=null y UsuarioIdentityId=null no colisionan.
+                entity.HasIndex(c => c.Email).IsUnique();
+                entity.HasIndex(c => c.UsuarioIdentityId).IsUnique();
+
+                // Relación con ApplicationUser ahora es opcional
+                entity.HasOne(c => c.Usuario)
+                    .WithMany()
+                    .HasForeignKey(c => c.UsuarioIdentityId)
+                    .IsRequired(false)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+
         // Configuración Pedido
         modelBuilder.Entity<Pedido>(entity =>
         {

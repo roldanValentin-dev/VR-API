@@ -16,7 +16,7 @@ public class ClientesOnlineRepository : IClienteOnlineRepository
         _context = context;
     }
 
-    public async Task<ClienteOnline?> GetByIdAsync (int id)
+    public async Task<ClienteOnline?> GetByIdAsync(int id)
     {
         return await _context.ClientesOnline
             .Include(c => c.Usuario)
@@ -52,5 +52,17 @@ public class ClientesOnlineRepository : IClienteOnlineRepository
     {
         return await _context.ClientesOnline
             .AnyAsync(c => c.Email == email);
+    }
+    public async Task<ClienteOnline?> GetByTelefonoAsync(string telefono)
+    {
+        return await _context.ClientesOnline
+            .Include(c => c.Usuario)
+            .FirstOrDefaultAsync(c => c.Telefono == telefono);
+    }
+
+    public async Task<bool> ExistsByTelefonoAsync(string telefono)
+    {
+        return await _context.ClientesOnline
+            .AnyAsync(c => c.Telefono == telefono);
     }
 }

@@ -68,6 +68,35 @@ public class ClienteOnlineService(IClienteOnlineRepository clienteOnlineReposito
         var clienteActualizado = await clienteOnlineRepository.UpdateAsync(cliente);
         return MapToDto(clienteActualizado);
     }
+    public async Task<ClienteOnlineDto?> BuscarPorTelefonoAsync(string telefono)
+    {
+        var cliente = await clienteOnlineRepository.GetByTelefonoAsync(telefono);
+        return cliente is null ? null : MapToDto(cliente);
+    }
+
+    // Crea un cliente desde el flujo admin/WhatsApp.
+    // No tiene cuenta, no tiene email, no tiene password.
+    public async Task<ClienteOnlineDto> CreateClienteWhatsAppAsync(CreateClienteWhatsAppDto dto)
+    {
+        var existeTelefono = await clienteOnlineRepository.ExistsByTelefonoAsync(dto.Telefono);
+        if (existeTelefono)
+            throw new BadRequestException("Ya existe un cliente con ese teléfono");
+
+        var cliente = new ClienteOnline
+        {
+            Nombre = dto.Nombre,
+            Apellido = dto.Apellido,
+            Telefono = dto.Telefono,
+            Direccion = dto.Direccion,
+            Email = null,
+            UsuarioIdentityId = null,
+            FechaRegistro = DateTime.UtcNow,
+            Activo = true
+        };
+
+        var clienteCreado = await clienteOnlineRepository.CreateAsync(cliente);
+        return MapToDto(clienteCreado);
+    }
 
     private static ClienteOnlineDto MapToDto(ClienteOnline cliente) => cliente.Adapt<ClienteOnlineDto>();
 }

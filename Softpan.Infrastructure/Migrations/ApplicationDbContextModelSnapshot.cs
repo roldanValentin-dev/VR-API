@@ -344,14 +344,15 @@ namespace Softpan.Infrastructure.Migrations
 
                     b.Property<string>("Apellido")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<string>("Direccion")
+                        .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
                     b.Property<string>("Email")
-                        .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
@@ -364,17 +365,20 @@ namespace Softpan.Infrastructure.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.Property<string>("Telefono")
+                        .IsRequired()
                         .HasMaxLength(25)
                         .HasColumnType("character varying(25)");
 
                     b.Property<string>("UsuarioIdentityId")
-                        .IsRequired()
                         .HasMaxLength(450)
                         .HasColumnType("character varying(450)");
 
                     b.HasKey("Id");
 
                     b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.HasIndex("Telefono")
                         .IsUnique();
 
                     b.HasIndex("UsuarioIdentityId")
@@ -926,8 +930,7 @@ namespace Softpan.Infrastructure.Migrations
                     b.HasOne("Softpan.Domain.Entities.ApplicationUser", "Usuario")
                         .WithMany()
                         .HasForeignKey("UsuarioIdentityId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Usuario");
                 });

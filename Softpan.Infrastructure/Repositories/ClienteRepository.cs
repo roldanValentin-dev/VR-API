@@ -39,9 +39,9 @@ public class ClienteRepository(ApplicationDbContext context) : IClienteRepositor
         var cliente = await context.Clientes.FindAsync(id);
         if (cliente == null) return false;
 
-        cliente.Activo = false;  
+        cliente.Activo = false;
         return await context.SaveChangesAsync() > 0;
-        
+
     }
     public async Task<IEnumerable<Cliente>> GetClientsWithDebts()
     {
@@ -56,5 +56,4 @@ public class ClienteRepository(ApplicationDbContext context) : IClienteRepositor
     {
         return await context.Clientes.AnyAsync(c => c.Id == id);
     }
-
 }

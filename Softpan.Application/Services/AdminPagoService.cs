@@ -206,23 +206,39 @@ public class AdminPagoService(
         if (pedido == null)
             throw new NotFoundException("Pedido", pedidoId);
 
+        // Idempotencia: si ya se confirmó y descontó, no re-procesar
         if (pedido.EstadoPago == EstadoPagoEnum.Pagado && pedido.StockDescontado)
             throw new BadRequestException("El pedido ya fue confirmado y el stock descontado");
 
-        if (pedido.Estado != EstadoPedidoEnum.Pendiente)
-            throw new BadRequestException("El pedido no está pendiente de confirmación");
+        // P0-N7: usar el diccionario del dominio en vez de if manual.
+        // Rechaza Cancelado → Confirmado, Entregado → Confirmado, etc.
+        if (!pedido.PuedeTransicionarA(EstadoPedidoEnum.Confirmado))
+            throw new BadRequestException(
+                $"No se puede confirmar un pedido en estado {pedido.Estado}.");
 
-        // Si el cliente ya marcó como Pagado o viene directo de Efectivo
+        // P0-N6 + bonus: validar TODOS los detalles antes de descontar.
+        // Si el detalle 3 de 5 no tiene stock, no se descontó nada.
+        // Sin ?. silencioso: si Producto es null, excepción, no skip.
+        foreach (var detalle in pedido.Detalles)
+        {
+            if (detalle.Producto == null)
+                throw new InvalidOperationException(
+                    $"Producto {detalle.ProductoId} no cargado. Revisar Include.");
+            if (!detalle.Producto.TieneStock(detalle.Cantidad))
+                throw new BadRequestException(
+                    $"Stock insuficiente para {detalle.Producto.Nombre}. " +
+                    $"Disponible: {detalle.Producto.Stock}, Solicitado: {detalle.Cantidad}.");
+        }
+
+        foreach (var detalle in pedido.Detalles)
+            detalle.Producto!.DescontarStock(detalle.Cantidad);
+
+        // Si el cliente no reportó pago (Pendiente), el admin lo marca Pagado al confirmar
         if (pedido.EstadoPago == EstadoPagoEnum.Pendiente)
             pedido.EstadoPago = EstadoPagoEnum.Pagado;
 
         pedido.Estado = EstadoPedidoEnum.Confirmado;
         pedido.StockDescontado = true;
-
-        foreach (var detalle in pedido.Detalles)
-        {
-            detalle.Producto?.DescontarStock(detalle.Cantidad);
-        }
 
         var updated = await pedidoRepository.UpdateAsync(pedido);
         return updated.Adapt<PedidoDto>();
