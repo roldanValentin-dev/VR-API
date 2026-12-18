@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+﻿
 
 namespace Softpan.Domain.Enums
 {
@@ -12,5 +8,6 @@ namespace Softpan.Domain.Enums
         Pagado = 2,
         Fallido = 3,
         Reembolsado = 4,
+        PagoReportado = 5,   // Para e-commerce dormido (el cliente reporta, admin verifica). En admin no se usa.
     }
 }

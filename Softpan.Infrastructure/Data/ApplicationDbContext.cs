@@ -3,6 +3,7 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Softpan.Domain.Entities;
+using Softpan.Domain.Enums;
 
 namespace Softpan.Infrastructure.Data;
 
@@ -158,6 +159,11 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             entity.Property(p => p.Estado).HasConversion<int>();
             entity.Property(p => p.StockDescontado).HasDefaultValue(false);
             entity.Property(p => p.Observaciones).HasMaxLength(500);
+
+            // Tipo de entrega
+            entity.Property(p => p.TipoEntrega).HasConversion<int>().HasDefaultValue(TipoEntregaEnum.Retiro);
+            entity.Property(p => p.CostoEnvio).HasColumnType("decimal(18,2)").HasDefaultValue(0m);
+            entity.Property(p => p.DireccionEntrega).HasMaxLength(200);
 
             // Configuración de campos de pago
             entity.Property(p => p.TipoPago).HasConversion<int?>();

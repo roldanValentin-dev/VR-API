@@ -21,6 +21,11 @@ public class Pedido
 
     public decimal Total { get; set; }
 
+    // Tipo de entrega
+    public TipoEntregaEnum TipoEntrega { get; set; } = TipoEntregaEnum.Retiro;
+    public decimal CostoEnvio { get; set; } = 0;
+    public string? DireccionEntrega { get; set; }  // null = usa ClienteOnline.Direccion
+
     public string? Observaciones { get; set; }
 
     //campos de pago

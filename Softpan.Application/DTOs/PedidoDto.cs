@@ -14,6 +14,14 @@ public class PedidoDto
     public string Estado { get; set; } = string.Empty; // "Pendiente", "Confirmado", etc.
     public int EstadoId { get; set; }
     public decimal Total { get; set; }
+
+    // Tipo de entrega
+    public string? TipoEntrega { get; set; }      // "Retiro" / "Delivery"
+    public int TipoEntregaId { get; set; }
+    public decimal CostoEnvio { get; set; }
+    public string? DireccionEntrega { get; set; }
+    public decimal TotalConEnvio { get; set; }    // Total + CostoEnvio (calculado)
+
     public string? Observaciones { get; set; }
     //pago
     public string? TipoPago { get; set; }
@@ -72,6 +80,13 @@ public class PedidoResumenDto
     public DateTime FechaEntrega { get; set; }
     public string Estado { get; set; } = string.Empty;
     public decimal Total { get; set; }
+
+    public string? TipoEntrega { get; set; }
+    public int TipoEntregaId { get; set; }
+    public decimal CostoEnvio { get; set; }
+    public string? DireccionEntrega { get; set; }
+    public decimal TotalConEnvio { get; set; }
+
     public int CantidadProductos { get; set; }
 
     public string? TipoPago { get; set; }    
@@ -81,4 +96,23 @@ public class PedidoResumenDto
     public string? ReferenciaTransaccion { get; set; }
 
     public List<PedidoDetalleDto> Detalles { get; set; } = [];
+}
+
+// DTO para que el admin cree un pedido en nombre de un cliente (flujo WhatsApp)
+public class AdminCreatePedidoDto
+{
+    public int ClienteId { get; set; }
+    public List<AdminPedidoDetalleDto> Detalles { get; set; } = [];
+    public TipoEntregaEnum TipoEntrega { get; set; } = TipoEntregaEnum.Retiro;
+    public string? DireccionEntrega { get; set; }  // null = usa ClienteOnline.Direccion
+    public TipoPagoEnum? TipoPago { get; set; }
+    public string? Observaciones { get; set; }
+    public DateTime FechaEntrega { get; set; }
+    public bool PagoConfirmado { get; set; } = false;
+}
+
+public class AdminPedidoDetalleDto
+{
+    public int ProductoId { get; set; }
+    public int Cantidad { get; set; }
 }

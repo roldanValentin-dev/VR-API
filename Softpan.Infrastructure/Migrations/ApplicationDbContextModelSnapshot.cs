@@ -600,6 +600,15 @@ namespace Softpan.Infrastructure.Migrations
                     b.Property<int>("ClienteOnlineId")
                         .HasColumnType("integer");
 
+                    b.Property<decimal>("CostoEnvio")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<string>("DireccionEntrega")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<int>("Estado")
                         .HasColumnType("integer");
 
@@ -656,6 +665,11 @@ namespace Softpan.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
+
+                    b.Property<int>("TipoEntrega")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.Property<int?>("TipoPago")
                         .HasColumnType("integer");
