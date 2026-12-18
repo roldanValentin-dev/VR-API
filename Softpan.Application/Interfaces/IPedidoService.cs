@@ -17,6 +17,7 @@ public interface IPedidoService
     Task<List<PedidoResumenDto>> GetPedidosByEstadoAsync(EstadoPedidoEnum estado);
     Task<PedidoDto> GetPedidoDetalleByIdAsync(int id);
     Task<PedidoDto> UpdateEstadoPedidoAsync(int id, UpdateEstadoPedidoDto dto);
+    Task<PedidoDto> CreatePedidoAdminAsync(AdminCreatePedidoDto dto);   // ← NUEVO
 
     Task<PedidoDto> ProcesarPagoPedidoAsync(int pedidoId, string usuarioIdentity);
     Task<DatosPagoPedidoDto> GetDatosPagoPedidoAsync(int pedidoId, string usuarioIdentity);

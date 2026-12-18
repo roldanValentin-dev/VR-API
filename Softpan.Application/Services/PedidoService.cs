@@ -96,6 +96,142 @@ public class PedidoService(
         return MapToDto(pedidoCompleto!);
     }
 
+    public async Task<PedidoDto> CreatePedidoAdminAsync(AdminCreatePedidoDto dto)
+    {
+        // 1. Validar cliente
+        var cliente = await clienteOnlineRepository.GetByIdAsync(dto.ClienteId);
+        if (cliente == null)
+            throw new NotFoundException("Cliente", dto.ClienteId);
+
+        // 2. Validar entrada
+        if (dto.Detalles == null || !dto.Detalles.Any())
+            throw new BadRequestException("El pedido debe tener al menos un producto");
+
+        if (dto.Observaciones?.Length > 500)
+            throw new BadRequestException("Las observaciones no pueden exceder 500 caracteres");
+
+        // 3. Cargar productos (deduplicado — si viene 2 veces el mismo, se carga 1 vez)
+        var productosPorId = new Dictionary<int, Producto>();
+        foreach (var detalleDto in dto.Detalles)
+        {
+            if (detalleDto.Cantidad <= 0)
+                throw new BadRequestException("La cantidad debe ser mayor a 0");
+
+            if (productosPorId.ContainsKey(detalleDto.ProductoId))
+                continue;
+
+            var producto = await productoRepository.GetByIdAsync(detalleDto.ProductoId);
+            if (producto == null)
+                throw new NotFoundException($"Producto con ID {detalleDto.ProductoId} no encontrado");
+
+            if (!producto.Activo)
+                throw new BadRequestException($"El producto {producto.Nombre} no está disponible");
+
+            productosPorId[producto.Id] = producto;
+        }
+
+        // 4. Si pagoConfirmado → validar stock AGREGADO por producto
+        //    (2 líneas de 1 unidad del mismo producto deben validar stock 2)
+        if (dto.PagoConfirmado)
+        {
+            var cantidadesPorProducto = dto.Detalles
+                .GroupBy(d => d.ProductoId)
+                .ToDictionary(g => g.Key, g => g.Sum(d => d.Cantidad));
+
+            foreach (var kvp in cantidadesPorProducto)
+            {
+                var producto = productosPorId[kvp.Key];
+                if (!producto.TieneStock(kvp.Value))
+                    throw new BadRequestException(
+                        $"Stock insuficiente para {producto.Nombre}. " +
+                        $"Disponible: {producto.Stock}, Solicitado: {kvp.Value}");
+            }
+        }
+
+        // 5. Crear pedido base (siempre nace Pendiente/Pendiente, después se confirma)
+        var pedido = new Pedido
+        {
+            ClienteOnlineId = cliente.Id,
+            FechaPedido = DateTime.UtcNow,
+            FechaEntrega = DateTime.SpecifyKind(dto.FechaEntrega, DateTimeKind.Utc),
+            Estado = EstadoPedidoEnum.Pendiente,
+            EstadoPago = EstadoPagoEnum.Pendiente,
+            TipoEntrega = dto.TipoEntrega,
+            DireccionEntrega = dto.DireccionEntrega,
+            Observaciones = dto.Observaciones,
+            TipoPago = dto.TipoPago,
+            Detalles = new List<PedidoDetalle>()
+        };
+
+        // 6. Cargar detalles (precio SIEMPRE desde BD — el admin no sobrescribe)
+        foreach (var detalleDto in dto.Detalles)
+        {
+            var producto = productosPorId[detalleDto.ProductoId];
+            pedido.Detalles.Add(new PedidoDetalle
+            {
+                ProductoId = producto.Id,
+                Cantidad = detalleDto.Cantidad,
+                PrecioUnitario = producto.PrecioBase
+            });
+        }
+
+        // 7. Calcular total (suma de subtotales)
+        pedido.CalcularTotal();
+
+        // 8. Descuento por Efectivo/Transferencia
+        if (dto.TipoPago.HasValue &&
+            (dto.TipoPago == TipoPagoEnum.Efectivo || dto.TipoPago == TipoPagoEnum.Transferencia))
+        {
+            var config = await configuracionRepository.GetByClaveAsync("DescuentoEfectivoTransferencia");
+            var porcentaje = 10m;
+            if (config != null && decimal.TryParse(
+                    config.Valor,
+                    NumberStyles.Number,
+                    CultureInfo.InvariantCulture,
+                    out var parsed))
+            {
+                porcentaje = parsed;
+            }
+            pedido.MontoConDescuento = pedido.Total * (100 - porcentaje) / 100;
+        }
+
+        // 9. Guardar pedido base
+        var pedidoCreado = await pedidoRepository.CreateAsync(pedido);
+
+        // 10. Si pagoConfirmado → recargar con tracking, descontar stock, confirmar
+        if (dto.PagoConfirmado)
+        {
+            var pedidoConDetalles = await pedidoRepository.GetByIdWithDetallesAsync(pedidoCreado.Id);
+
+            // Validar stock de TODOS los detalles antes de descontar
+            foreach (var detalle in pedidoConDetalles!.Detalles)
+            {
+                if (detalle.Producto == null)
+                    throw new InvalidOperationException($"Producto {detalle.ProductoId} no cargado");
+                if (!detalle.Producto.TieneStock(detalle.Cantidad))
+                    throw new BadRequestException(
+                        $"Stock insuficiente para {detalle.Producto.Nombre}. " +
+                        $"Disponible: {detalle.Producto.Stock}, Solicitado: {detalle.Cantidad}");
+            }
+
+            // Descontar
+            foreach (var detalle in pedidoConDetalles.Detalles)
+                detalle.Producto!.DescontarStock(detalle.Cantidad);
+
+            // Cambiar estados
+            pedidoConDetalles.EstadoPago = EstadoPagoEnum.Pagado;
+            pedidoConDetalles.FechaPago = DateTime.UtcNow;
+            pedidoConDetalles.Estado = EstadoPedidoEnum.Confirmado;
+            pedidoConDetalles.StockDescontado = true;
+
+            await pedidoRepository.UpdateAsync(pedidoConDetalles);
+        }
+
+        // 11. Recargar completo y devolver DTO
+        var pedidoCompleto = await pedidoRepository.GetByIdWithDetallesAsync(pedidoCreado.Id);
+        return MapToDto(pedidoCompleto!);
+    }
+
     public async Task<List<PedidoDto>> GetMisPedidosAsync(string usuarioIdentityId)
     {
         var cliente = await clienteOnlineRepository.GetByUsuarioIdentityIdAsync(usuarioIdentityId);
