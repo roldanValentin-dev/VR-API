@@ -12,7 +12,8 @@ public class AdminPagoService(
     IConfiguracionRepository configuracionRepo,
     IDatosBancariosRepository datosBancariosRepo,
     IDireccionRetiroRepository direccionRetiroRepo,
-    IPedidoRepository pedidoRepository) : IAdminPagoService
+    IPedidoRepository pedidoRepository,
+    IPedidoService pedidoService) : IAdminPagoService
 {
     private const string CLAVE_DESCUENTO = "DescuentoEfectivoTransferencia";
     private const string CLAVE_COSTO_ENVIO = "CostoEnvio";
@@ -200,47 +201,12 @@ public class AdminPagoService(
             .ToList();
     }
 
+    
+    //NUEVO Confirma el pag usando pedidoservice
     public async Task<PedidoDto> ConfirmarPagoPedidoAsync(int pedidoId)
     {
-        var pedido = await pedidoRepository.GetByIdWithDetallesAsync(pedidoId);
-        if (pedido == null)
-            throw new NotFoundException("Pedido", pedidoId);
-
-        // Idempotencia: si ya se confirmó y descontó, no re-procesar
-        if (pedido.EstadoPago == EstadoPagoEnum.Pagado && pedido.StockDescontado)
-            throw new BadRequestException("El pedido ya fue confirmado y el stock descontado");
-
-        // P0-N7: usar el diccionario del dominio en vez de if manual.
-        // Rechaza Cancelado → Confirmado, Entregado → Confirmado, etc.
-        if (!pedido.PuedeTransicionarA(EstadoPedidoEnum.Confirmado))
-            throw new BadRequestException(
-                $"No se puede confirmar un pedido en estado {pedido.Estado}.");
-
-        // P0-N6 + bonus: validar TODOS los detalles antes de descontar.
-        // Si el detalle 3 de 5 no tiene stock, no se descontó nada.
-        // Sin ?. silencioso: si Producto es null, excepción, no skip.
-        foreach (var detalle in pedido.Detalles)
-        {
-            if (detalle.Producto == null)
-                throw new InvalidOperationException(
-                    $"Producto {detalle.ProductoId} no cargado. Revisar Include.");
-            if (!detalle.Producto.TieneStock(detalle.Cantidad))
-                throw new BadRequestException(
-                    $"Stock insuficiente para {detalle.Producto.Nombre}. " +
-                    $"Disponible: {detalle.Producto.Stock}, Solicitado: {detalle.Cantidad}.");
-        }
-
-        foreach (var detalle in pedido.Detalles)
-            detalle.Producto!.DescontarStock(detalle.Cantidad);
-
-        // Si el cliente no reportó pago (Pendiente), el admin lo marca Pagado al confirmar
-        if (pedido.EstadoPago == EstadoPagoEnum.Pendiente)
-            pedido.EstadoPago = EstadoPagoEnum.Pagado;
-
-        pedido.Estado = EstadoPedidoEnum.Confirmado;
-        pedido.StockDescontado = true;
-
-        var updated = await pedidoRepository.UpdateAsync(pedido);
-        return updated.Adapt<PedidoDto>();
+        // Delega en el servicio unificado. Toda la lógica (validar transición,
+        // validar stock, descontar, cambiar estados) vive en PedidoService.
+        return await pedidoService.ConfirmarPagoYDescontarStockAsync(pedidoId);
     }
 }
